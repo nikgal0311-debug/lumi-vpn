@@ -3,6 +3,7 @@ import os
 from html import escape
 
 from aiogram import Bot, Dispatcher, F
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command, CommandStart
 from aiogram.types import Message, CallbackQuery, FSInputFile, ReplyKeyboardRemove
 from aiogram.utils.keyboard import InlineKeyboardBuilder
@@ -27,58 +28,51 @@ ADMIN_IDS = {
     for value in os.getenv("ADMIN_IDS", "").split(",")
     if value.strip().isdigit()
 }
-SUPPORT_USERNAME = os.getenv("SUPPORT_USERNAME", "").strip().lstrip("@")
-CHANNEL_URL = os.getenv("CHANNEL_URL", "https://t.me/").strip()
 
 if not BOT_TOKEN:
-    raise RuntimeError("Не задан BOT_TOKEN в переменных окружения.")
+    raise RuntimeError("Не задан BOT_TOKEN в переменных окружения DADA Cloud.")
 
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+BANNER_PATH = os.path.join(BASE_DIR, "lumi_banner.png")
+
+# Все значки меню — единый набор символов в фиолетовой стилистике.
+# Telegram не позволяет задавать цвет обычным кнопкам; это именно символы-глифы.
 
 def main_keyboard():
-    """Главное меню: только Inline-кнопки под приветственным сообщением."""
-    keyboard = InlineKeyboardBuilder()
-    keyboard.button(text="ϟ  Подключить VPN", callback_data="menu:connect")
-    keyboard.button(text="◉  Выбрать сервер", callback_data="menu:servers")
-    keyboard.button(text="♙  Мой профиль", callback_data="menu:profile")
-    keyboard.button(text="▤  Купить подписку", callback_data="menu:buy")
-    keyboard.button(text="✧  Пробный период", callback_data="menu:trial")
-    keyboard.button(text="⌘  Поддержка", callback_data="menu:support")
-    keyboard.button(text="◈  Наш канал", callback_data="menu:channel")
-    keyboard.adjust(1, 2, 2, 2)
-    return keyboard.as_markup()
-
-
-def back_keyboard():
-    keyboard = InlineKeyboardBuilder()
-    keyboard.button(text="‹  Главное меню", callback_data="menu:home")
-    return keyboard.as_markup()
-
-
-def admin_keyboard():
-    keyboard = InlineKeyboardBuilder()
-    keyboard.button(text="▦  Статистика", callback_data="adm:stats")
-    keyboard.button(text="♙  Пользователи", callback_data="adm:users")
-    keyboard.button(text="➤  Рассылка", callback_data="adm:broadcast")
-    keyboard.button(text="⊖  Заблокировать", callback_data="adm:block")
-    keyboard.button(text="⊕  Разблокировать", callback_data="adm:unblock")
-    keyboard.adjust(2, 1, 2)
-    return keyboard.as_markup()
+    kb = InlineKeyboardBuilder()
+    kb.button(text="ϟ  Подключить VPN", callback_data="menu:connect")
+    kb.button(text="◉  Выбрать сервер", callback_data="menu:servers")
+    kb.button(text="♙  Мой профиль", callback_data="menu:profile")
+    kb.button(text="▤  Купить подписку", callback_data="menu:buy")
+    kb.button(text="✧  Пробный период", callback_data="menu:trial")
+    kb.button(text="⌘  Поддержка", callback_data="menu:support")
+    kb.button(text="◈  Наш канал", callback_data="menu:channel")
+    kb.adjust(1, 2, 2, 2)
+    return kb.as_markup()
 
 
 def servers_keyboard():
-    keyboard = InlineKeyboardBuilder()
-    for code, title in [
-        ("nl", "◉  Нидерланды"),
-        ("de", "◉  Германия"),
-        ("fi", "◉  Финляндия"),
-        ("us", "◉  США"),
-    ]:
-        keyboard.button(text=title, callback_data=f"server:{code}")
-    keyboard.button(text="‹  Главное меню", callback_data="menu:home")
-    keyboard.adjust(2, 2, 1)
-    return keyboard.as_markup()
+    kb = InlineKeyboardBuilder()
+    kb.button(text="◈  Нидерланды", callback_data="server:nl")
+    kb.button(text="◈  Германия", callback_data="server:de")
+    kb.button(text="◈  Финляндия", callback_data="server:fi")
+    kb.button(text="◈  США", callback_data="server:us")
+    kb.button(text="‹  Главное меню", callback_data="menu:home")
+    kb.adjust(2, 2, 1)
+    return kb.as_markup()
+
+
+def admin_keyboard():
+    kb = InlineKeyboardBuilder()
+    kb.button(text="▦  Статистика", callback_data="adm:stats")
+    kb.button(text="♙  Пользователи", callback_data="adm:users")
+    kb.button(text="◉  Рассылка", callback_data="adm:broadcast")
+    kb.button(text="⊖  Заблокировать", callback_data="adm:block")
+    kb.button(text="⊕  Разблокировать", callback_data="adm:unblock")
+    kb.adjust(2, 1, 2)
+    return kb.as_markup()
 
 
 def is_admin(user_id: int) -> bool:
@@ -89,6 +83,50 @@ async def user_is_blocked(user_id: int) -> bool:
     return await is_blocked(user_id)
 
 
+def welcome_caption() -> str:
+    return (
+        "💜 <b>LUMI VPN</b>\n\n"
+        "Добро пожаловать в Lumi VPN — сервис простого и удобного управления VPN.\n\n"
+        "♢ Обход белых списков\n"
+        "♧ Игры с низким пингом\n"
+        "✦ TikTok, Telegram и YouTube без вылетов и перебоев\n"
+        "ϟ Высокая скорость и доступная цена\n\n"
+        "Выбери нужный раздел в меню ниже ↓"
+    )
+
+
+async def update_menu_message(callback: CallbackQuery, text: str, markup=None):
+    """Обновляет подпись баннера или текст сообщения, не создавая пустых сообщений."""
+    message = callback.message
+    if message is None or not text.strip():
+        return
+
+    try:
+        if message.photo:
+            await message.edit_caption(
+                caption=text,
+                reply_markup=markup,
+                parse_mode="HTML",
+            )
+        else:
+            await message.edit_text(
+                text=text,
+                reply_markup=markup,
+                parse_mode="HTML",
+                disable_web_page_preview=True,
+            )
+    except TelegramBadRequest as exc:
+        # Telegram сообщает об ошибке, если текст и клавиатура уже такие же.
+        if "message is not modified" not in str(exc).lower():
+            # Резервный вариант для сообщений, которые нельзя редактировать.
+            await message.answer(
+                text,
+                reply_markup=markup,
+                parse_mode="HTML",
+                disable_web_page_preview=True,
+            )
+
+
 @dp.message(CommandStart())
 async def start(message: Message):
     user = message.from_user
@@ -96,36 +134,44 @@ async def start(message: Message):
         return
 
     if await user_is_blocked(user.id):
-        await message.answer("Доступ к сервису ограничен. Если это ошибка, обратитесь в поддержку.")
+        await message.answer(
+            "Доступ к Lumi VPN ограничен. Если это ошибка, обратись в поддержку."
+        )
         return
 
     await register_user(user.id, user.username, user.first_name or "")
-    # Убираем старую нижнюю ReplyKeyboard у пользователей предыдущей версии.
-    await message.answer("‎", reply_markup=ReplyKeyboardRemove())
-    banner_path = os.path.join(os.path.dirname(__file__), "lumi_banner.png")
-    caption = (
-        "💜 <b>LUMI VPN</b>\n\n"
-        "Добро пожаловать в Lumi VPN — сервис простого и удобного управления VPN.\n\n"
-        "◇ Обход белых списков\n"
-        "⌁ Игры с низким пингом\n"
-        "✧ TikTok, Telegram и YouTube без вылетов и перебоев\n"
-        "ϟ Высокая скорость и доступная цена\n\n"
-        "Выбери нужный раздел в меню ниже 👇"
-    )
-    if os.path.exists(banner_path):
+
+    # Скрывает старую ReplyKeyboard, которая могла остаться у пользователей
+    # после предыдущих версий бота. Сообщение сразу удаляется.
+    try:
+        removal_message = await message.answer(
+            "Меню Lumi VPN обновлено.",
+            reply_markup=ReplyKeyboardRemove(),
+        )
+        await removal_message.delete()
+    except TelegramBadRequest:
+        pass
+
+    caption = welcome_caption()
+    if os.path.isfile(BANNER_PATH):
         await message.answer_photo(
-            photo=FSInputFile(banner_path),
+            photo=FSInputFile(BANNER_PATH),
             caption=caption,
             reply_markup=main_keyboard(),
             parse_mode="HTML",
         )
     else:
-        await message.answer(caption, reply_markup=main_keyboard(), parse_mode="HTML")
+        await message.answer(
+            caption,
+            reply_markup=main_keyboard(),
+            parse_mode="HTML",
+        )
 
 
 @dp.callback_query(F.data.startswith("menu:"))
 async def menu_actions(callback: CallbackQuery):
-    if await user_is_blocked(callback.from_user.id):
+    user = callback.from_user
+    if await user_is_blocked(user.id):
         await callback.answer("Доступ ограничен", show_alert=True)
         return
 
@@ -133,104 +179,162 @@ async def menu_actions(callback: CallbackQuery):
     await callback.answer()
 
     if action == "home":
-        caption = (
-            "💜 <b>LUMI VPN</b>\n\n"
-            "Добро пожаловать в Lumi VPN — сервис простого и удобного управления VPN.\n\n"
-            "◇ Обход белых списков\n"
-            "⌁ Игры с низким пингом\n"
-            "✧ TikTok, Telegram и YouTube без вылетов и перебоев\n"
-            "ϟ Высокая скорость и доступная цена\n\n"
-            "Выбери нужный раздел в меню ниже."
-        )
-        if callback.message.photo:
-            await callback.message.edit_caption(caption=caption, reply_markup=main_keyboard(), parse_mode="HTML")
-        else:
-            await callback.message.edit_text(caption, reply_markup=main_keyboard(), parse_mode="HTML")
+        await update_menu_message(callback, welcome_caption(), main_keyboard())
+
     elif action == "connect":
-        await callback.message.answer(
+        await update_menu_message(
+            callback,
             "ϟ <b>Подключение Lumi VPN</b>\n\n"
+            "Добро пожаловать!\n\n"
             "Система подключения находится в разработке.\n\n"
-            "◇ Быстрое подключение\n"
-            "◉ Серверы в разных странах\n"
-            "⌑ Защита соединения",
-            parse_mode="HTML", reply_markup=back_keyboard(),
+            "Мы готовим для вас:\n"
+            "✦ Быстрое подключение\n"
+            "◈ Серверы в разных странах\n"
+            "⌑ Защиту соединения",
+            main_keyboard(),
         )
+
     elif action == "servers":
-        await callback.message.answer(
-            "◉ <b>Выбери сервер</b>\n\n"
-            "Доступны демонстрационные локации. Реальное подключение пока не настроено.",
-            parse_mode="HTML", reply_markup=servers_keyboard(),
+        await update_menu_message(
+            callback,
+            "◉ <b>Выбор сервера</b>\n\nВыбери подходящую локацию.\n"
+            "<i>Список демонстрационный: реальные VPN-конфигурации пока не подключены.</i>",
+            servers_keyboard(),
         )
+
     elif action == "profile":
-        u = callback.from_user
-        await register_user(u.id, u.username, u.first_name or "")
-        user = await get_user(u.id)
-        if not user:
-            await callback.message.answer("Не удалось загрузить профиль. Попробуй ещё раз.", reply_markup=back_keyboard())
+        await register_user(user.id, user.username, user.first_name or "")
+        profile = await get_user(user.id)
+        if not profile:
+            await update_menu_message(
+                callback,
+                "♙ <b>Мой профиль</b>\n\nНе удалось загрузить профиль. Попробуй ещё раз.",
+                main_keyboard(),
+            )
             return
-        username = f"@{escape(user['username'])}" if user.get("username") else "не указан"
-        status = "Активна (демо)" if user.get("subscription_active") else "Не активна"
-        await callback.message.answer(
+
+        username = f"@{escape(profile['username'])}" if profile.get("username") else "не указан"
+        status = "Активна (демо)" if profile.get("subscription_active") else "Не активна"
+        await update_menu_message(
+            callback,
             "♙ <b>Мой профиль Lumi VPN</b>\n\n"
-            f"⌑ ID: <code>{user['user_id']}</code>\n"
-            f"Имя: {escape(user.get('first_name') or '—')}\n"
+            f"⌑ ID: <code>{profile['user_id']}</code>\n"
+            f"Имя: {escape(profile.get('first_name') or '—')}\n"
             f"Username: {username}\n"
-            f"◷ Дата регистрации: {escape(user['registered_at'])}\n"
-            f"◇ Подписка: {status}",
-            parse_mode="HTML", reply_markup=back_keyboard(),
+            f"◷ Дата регистрации: {escape(profile.get('registered_at') or '—')}\n"
+            f"▤ Подписка: {status}",
+            main_keyboard(),
         )
+
     elif action == "buy":
-        await callback.message.answer(
+        await update_menu_message(
+            callback,
             "▤ <b>Подписки Lumi VPN</b>\n\n"
             "Выбери подходящий тариф и получи доступ к возможностям Lumi VPN!\n\n"
             "ϟ Высокая скорость соединения\n"
-            "▣ До 3 устройств\n"
-            "✧ Удобный и простой интерфейс\n\n"
-            "Оплата пока не подключена — деньги не списываются.",
-            parse_mode="HTML", reply_markup=back_keyboard(),
+            "▣ Возможность подключить до 3-х устройств\n"
+            "✦ Удобный и простой интерфейс\n\n"
+            "<i>Оплата пока не подключена. Деньги не списываются.</i>",
+            main_keyboard(),
         )
+
     elif action == "trial":
-        await callback.message.answer(
-            "✧ <b>Пробный период Lumi VPN</b>\n\n"
+        await update_menu_message(
+            callback,
+            "✧ <b>Попробуй Lumi VPN бесплатно!</b>\n\n"
             "Мы хотим, чтобы ты познакомился с нашим сервисом.\n\n"
             "ϟ Быстрое подключение\n"
-            "◇ Обход блокировок\n"
-            "⌑ Защита соединения\n\n"
-            "Следи за обновлениями в нашем новостном канале!",
-            parse_mode="HTML", reply_markup=back_keyboard(),
+            "♢ Обход блокировок\n"
+            "⌑ Безопасность соединения\n\n"
+            "Следи за обновлениями в нашем новостном канале!\n\n"
+            "<i>Пробный VPN-доступ пока не активируется: серверная часть ещё в разработке.</i>",
+            main_keyboard(),
         )
+
     elif action == "support":
-        await callback.message.answer(
+        await update_menu_message(
+            callback,
             "⌘ <b>Служба поддержки Lumi VPN</b>\n\n"
-            "Возникли проблемы или есть вопросы? Напиши: @delovoi_ka\n\n"
-            "Мы готовы помочь с подключением, подпиской и серверами.",
-            parse_mode="HTML", reply_markup=back_keyboard(),
+            "Возникли проблемы или есть вопросы? Отпиши сюда: @delovoi_ka\n\n"
+            "<b>Мы готовы помочь, если:</b>\n"
+            "• Не получается подключиться\n"
+            "• Возникли проблемы с подпиской\n"
+            "• Не работает сервер\n"
+            "• Есть предложения по улучшению",
+            main_keyboard(),
         )
+
     elif action == "channel":
-        await callback.message.answer(
+        await update_menu_message(
+            callback,
             "◈ <b>Новости Lumi VPN</b>\n\n"
             "Подписывайся на наш официальный канал!\n\n"
             "https://t.me/lumivpn1\n\n"
-            "Там ты найдёшь новости, обновления, информацию о серверах и акциях.\n\n"
-            "Будь частью Lumi VPN!",
-            parse_mode="HTML", reply_markup=back_keyboard(), disable_web_page_preview=True,
+            "Там ты найдёшь:\n"
+            "✦ Новости и обновления\n"
+            "◉ Информацию о новых серверах\n"
+            "ϟ Улучшения скорости\n"
+            "✧ Акции и специальные предложения\n\n"
+            "💜 Будь частью Lumi VPN!",
+            main_keyboard(),
         )
+
+    else:
+        await update_menu_message(callback, welcome_caption(), main_keyboard())
+
+
+@dp.callback_query(F.data.startswith("server:"))
+async def server_selected(callback: CallbackQuery):
+    if await user_is_blocked(callback.from_user.id):
+        await callback.answer("Доступ ограничен", show_alert=True)
+        return
+
+    names = {
+        "nl": "Нидерланды",
+        "de": "Германия",
+        "fi": "Финляндия",
+        "us": "США",
+    }
+    code = callback.data.split(":", 1)[1]
+    name = names.get(code)
+    await callback.answer()
+
+    if name is None:
+        await update_menu_message(
+            callback,
+            "◉ <b>Сервер не найден</b>\n\nВыбери другую локацию.",
+            servers_keyboard(),
+        )
+        return
+
+    await update_menu_message(
+        callback,
+        f"◉ <b>Выбран сервер: {name}</b>\n\n"
+        "Статус: демонстрационный.\n"
+        "Реальное подключение для этой локации пока не настроено.",
+        main_keyboard(),
+    )
 
 
 @dp.message(Command("id"))
 async def show_id(message: Message):
-    await message.answer(
-        f"Твой Telegram ID: <code>{message.from_user.id}</code>",
-        parse_mode="HTML",
-    )
+    if message.from_user is not None:
+        await message.answer(
+            f"Твой Telegram ID: <code>{message.from_user.id}</code>",
+            parse_mode="HTML",
+        )
 
 
 @dp.message(Command("admin"))
 async def admin(message: Message):
-    if not is_admin(message.from_user.id):
+    if message.from_user is None or not is_admin(message.from_user.id):
         await message.answer("Нет доступа.")
         return
-    await message.answer("⌘ <b>Панель администратора Lumi VPN</b>", reply_markup=admin_keyboard(), parse_mode="HTML")
+    await message.answer(
+        "⌘ <b>Панель администратора Lumi VPN</b>",
+        reply_markup=admin_keyboard(),
+        parse_mode="HTML",
+    )
 
 
 @dp.callback_query(F.data.startswith("adm:"))
@@ -243,32 +347,35 @@ async def admin_actions(callback: CallbackQuery):
     await callback.answer()
 
     if action == "stats":
-        await callback.message.answer(f"Всего пользователей: {await count_users()}")
+        await callback.message.answer(
+            f"▦ <b>Статистика Lumi VPN</b>\n\nВсего пользователей: <b>{await count_users()}</b>",
+            parse_mode="HTML",
+        )
     elif action == "users":
         rows = await list_users(20)
         if not rows:
-            await callback.message.answer("Пользователей пока нет.")
+            await callback.message.answer("♙ Пользователей пока нет.")
             return
-        lines = ["Последние 20 пользователей:"]
+        lines = ["♙ <b>Последние 20 пользователей</b>"]
         for row in rows:
             username = f"@{escape(row['username'])}" if row.get("username") else "без username"
             lines.append(
                 f"<code>{row['user_id']}</code> — {username} — {escape(row['registered_at'])}"
             )
         await callback.message.answer("\n".join(lines), parse_mode="HTML")
-    elif action in ("block", "unblock"):
-        await callback.message.answer(
-            "Используй команды:\n/block ID — заблокировать\n/unblock ID — разблокировать"
-        )
+    elif action == "block":
+        await callback.message.answer("Отправь команду:\n/block ID — заблокировать")
+    elif action == "unblock":
+        await callback.message.answer("Отправь команду:\n/unblock ID — разблокировать")
     elif action == "broadcast":
-        await callback.message.answer(
-            "Отправь сообщение командой:\n/broadcast Текст сообщения"
-        )
+        await callback.message.answer("Отправь команду:\n/broadcast Текст сообщения")
+    else:
+        await callback.message.answer("Неизвестное действие панели администратора.")
 
 
 @dp.message(Command("block"))
 async def block_user(message: Message):
-    if not is_admin(message.from_user.id):
+    if message.from_user is None or not is_admin(message.from_user.id):
         return
     parts = (message.text or "").split(maxsplit=1)
     if len(parts) != 2 or not parts[1].isdigit():
@@ -280,7 +387,7 @@ async def block_user(message: Message):
 
 @dp.message(Command("unblock"))
 async def unblock_user(message: Message):
-    if not is_admin(message.from_user.id):
+    if message.from_user is None or not is_admin(message.from_user.id):
         return
     parts = (message.text or "").split(maxsplit=1)
     if len(parts) != 2 or not parts[1].isdigit():
@@ -292,10 +399,10 @@ async def unblock_user(message: Message):
 
 @dp.message(Command("broadcast"))
 async def broadcast(message: Message):
-    if not is_admin(message.from_user.id):
+    if message.from_user is None or not is_admin(message.from_user.id):
         return
-    text = (message.text or "").partition(" ")[2].strip()
-    if not text:
+    broadcast_text = (message.text or "").partition(" ")[2].strip()
+    if not broadcast_text:
         await message.answer("Формат: /broadcast Текст сообщения")
         return
 
@@ -305,7 +412,7 @@ async def broadcast(message: Message):
     for user_id in user_ids:
         try:
             if not await user_is_blocked(user_id):
-                await bot.send_message(user_id, text)
+                await bot.send_message(user_id, broadcast_text)
                 sent += 1
         except Exception:
             failed += 1
@@ -317,7 +424,8 @@ async def broadcast(message: Message):
 
 async def main():
     await init_db()
-    await dp.start_polling(bot)
+    # Запускаем только polling; не запускайте второй экземпляр этого же бота.
+    await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
 
 
 if __name__ == "__main__":
