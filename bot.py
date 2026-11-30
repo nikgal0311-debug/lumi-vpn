@@ -4,8 +4,8 @@ from html import escape
 
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command, CommandStart
-from aiogram.types import Message, CallbackQuery
-from aiogram.utils.keyboard import ReplyKeyboardBuilder, InlineKeyboardBuilder
+from aiogram.types import Message, CallbackQuery, FSInputFile
+from aiogram.utils.keyboard import InlineKeyboardBuilder
 from dotenv import load_dotenv
 
 from db import (
@@ -36,23 +36,18 @@ if not BOT_TOKEN:
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
 
-MAIN_BUTTONS = [
-    "🔑 Подключить VPN",
-    "🌍 Выбрать сервер",
-    "👤 Мой профиль",
-    "💳 Купить подписку",
-    "🎁 Пробный период",
-    "🆘 Поддержка",
-    "📢 Наш канал",
-]
-
-
 def main_keyboard():
-    keyboard = ReplyKeyboardBuilder()
-    for item in MAIN_BUTTONS:
-        keyboard.button(text=item)
-    keyboard.adjust(2, 2, 2, 1)
-    return keyboard.as_markup(resize_keyboard=True)
+    """Главное меню под приветственным сообщением (InlineKeyboard)."""
+    keyboard = InlineKeyboardBuilder()
+    keyboard.button(text="ϟ  Подключить VPN", callback_data="menu:connect")
+    keyboard.button(text="◎  Выбрать сервер", callback_data="menu:servers")
+    keyboard.button(text="♙  Мой профиль", callback_data="menu:profile")
+    keyboard.button(text="▤  Купить подписку", callback_data="menu:buy")
+    keyboard.button(text="✧  Пробный период", callback_data="menu:trial")
+    keyboard.button(text="☏  Поддержка", callback_data="menu:support")
+    keyboard.button(text="◈  Наш канал", callback_data="menu:channel")
+    keyboard.adjust(1, 2, 2, 2)
+    return keyboard.as_markup()
 
 
 def admin_keyboard():
@@ -98,17 +93,105 @@ async def start(message: Message):
         return
 
     await register_user(user.id, user.username, user.first_name or "")
-    await message.answer(
+    banner_path = os.path.join(os.path.dirname(__file__), "lumi_banner.png")
+    caption = (
         "💜 <b>LUMI VPN</b>\n\n"
         "Добро пожаловать в Lumi VPN — сервис простого и удобного управления VPN.\n\n"
-        "🥷 Обход белых списков\n"
-        "👾 Игры с низким пингом\n"
-        "🔥 TikTok, Telegram и YouTube без вылетов и перебоев\n"
-        "⚡️ Высокая скорость и доступная цена\n\n"
-        "Выбери нужный раздел в меню ниже 👇",
-        reply_markup=main_keyboard(),
-        parse_mode="HTML",
+        "♢ Обход белых списков\n"
+        "♧ Игры с низким пингом\n"
+        "✦ TikTok, Telegram и YouTube без вылетов и перебоев\n"
+        "ϟ Высокая скорость и доступная цена\n\n"
+        "Выбери нужный раздел в меню ниже 👇"
     )
+    if os.path.exists(banner_path):
+        await message.answer_photo(
+            photo=FSInputFile(banner_path),
+            caption=caption,
+            reply_markup=main_keyboard(),
+            parse_mode="HTML",
+        )
+    else:
+        await message.answer(caption, reply_markup=main_keyboard(), parse_mode="HTML")
+
+
+@dp.callback_query(F.data.startswith("menu:"))
+async def menu_actions(callback: CallbackQuery):
+    if await user_is_blocked(callback.from_user.id):
+        await callback.answer("Доступ ограничен", show_alert=True)
+        return
+
+    action = callback.data.split(":", 1)[1]
+    await callback.answer()
+
+    if action == "connect":
+        await callback.message.answer(
+            "🔑 <b>Подключение Lumi VPN</b>\n\n"
+            "Добро пожаловать!\n\n"
+            "Система подключения находится в разработке. 🌌\n\n"
+            "Мы готовим для вас:\n"
+            "⚡ Быстрое подключение\n"
+            "🌍 Серверы в разных странах\n"
+            "🔒 Защиту соединения",
+            parse_mode="HTML", reply_markup=main_keyboard(),
+        )
+    elif action == "servers":
+        await callback.message.answer("🌍 Выбери подходящую локацию:", reply_markup=servers_keyboard())
+    elif action == "profile":
+        u = callback.from_user
+        await register_user(u.id, u.username, u.first_name or "")
+        user = await get_user(u.id)
+        if not user:
+            await callback.message.answer("Не удалось загрузить профиль. Попробуй ещё раз.", reply_markup=main_keyboard())
+            return
+        username = f"@{escape(user['username'])}" if user.get("username") else "не указан"
+        status = "Активна" if user.get("subscription_active") else "Не активна"
+        await callback.message.answer(
+            "👤 <b>Мой профиль</b>\n\n"
+            f"🆔 ID: <code>{user['user_id']}</code>\n"
+            f"Имя: {escape(user.get('first_name') or '—')}\n"
+            f"Username: {username}\n"
+            f"📅 Дата регистрации: {escape(user['registered_at'])}\n"
+            f"💳 Подписка: {status}",
+            parse_mode="HTML", reply_markup=main_keyboard(),
+        )
+    elif action == "buy":
+        await callback.message.answer(
+            "💳 <b>Подписки Lumi VPN</b>\n\n"
+            "Выбери подходящий тариф и получи доступ к возможностям Lumi VPN!\n\n"
+            "⚡ Высокая скорость соединения\n"
+            "📱 Возможность подключить до 3-х устройств\n"
+            "🔥 Удобный и простой интерфейс",
+            parse_mode="HTML", reply_markup=main_keyboard(),
+        )
+    elif action == "trial":
+        await callback.message.answer(
+            "🎁 <b>Попробуй Lumi VPN бесплатно!</b>\n\n"
+            "Мы хотим, чтобы ты познакомился с нашим сервисом.\n\n"
+            "⚡ Быстрое подключение\n"
+            "🥷 Обход глушилок\n"
+            "🔐 Безопасность соединения\n\n"
+            "Следи за обновлениями в нашем новостном канале!",
+            parse_mode="HTML", reply_markup=main_keyboard(),
+        )
+    elif action == "support":
+        await callback.message.answer(
+            "🆘 <b>Служба поддержки Lumi VPN</b>\n\n"
+            "Возникли проблемы или есть вопросы? Отпиши сюда: @delovoi_ka\n\n"
+            "📌 Мы готовы помочь, если:\n"
+            "• Не получается подключиться\n• Возникли проблемы с подпиской\n"
+            "• Не работает сервер\n• Есть предложения по улучшению",
+            parse_mode="HTML", reply_markup=main_keyboard(),
+        )
+    elif action == "channel":
+        await callback.message.answer(
+            "📢 <b>Новости Lumi VPN</b>\n\n"
+            "Подписывайся на наш официальный канал!\n\n"
+            "https://t.me/lumivpn1\n\n"
+            "Там ты найдёшь:\n\n🚀 Новости и обновления\n"
+            "🌍 Информацию о новых серверах\n⚡️ Улучшения скорости\n"
+            "🎁 Акции и специальные предложения\n\n💜 Будь частью Lumi VPN!",
+            parse_mode="HTML", reply_markup=main_keyboard(), disable_web_page_preview=True,
+        )
 
 
 @dp.message(Command("id"))
