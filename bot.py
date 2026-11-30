@@ -181,7 +181,14 @@ async def connect(message: Message):
     if await user_is_blocked(message.from_user.id):
         return
     await message.answer(
-        "Подключение пока недоступно. Информация о запуске сервиса появится здесь.",
+        "🔑 <b>Подключение Lumi VPN</b>\n\n"
+        "Добро пожаловать!\n\n"
+        "Система подключения находится в разработке. 🌌\n\n"
+        "Мы готовим для вас:\n"
+        "⚡ Быстрое подключение\n"
+        "🌍 Серверы в разных странах\n"
+        "🔒 Защиту соединения",
+        parse_mode="HTML",
         reply_markup=main_keyboard(),
     )
 
@@ -191,7 +198,12 @@ async def buy(message: Message):
     if await user_is_blocked(message.from_user.id):
         return
     await message.answer(
-        "Покупка подписки пока недоступна. Когда оплата будет подключена, здесь появятся тарифы.",
+        "💳 <b>Подписки Lumi VPN</b>\n\n"
+        "Выбери подходящий тариф и получи доступ к возможностям Lumi VPN!\n\n"
+        "⚡ Высокая скорость соединения\n"
+        "📱 Возможность подключить до 3-х устройств\n"
+        "🔥 Удобный и простой интерфейс",
+        parse_mode="HTML",
         reply_markup=main_keyboard(),
     )
 
@@ -201,7 +213,13 @@ async def trial(message: Message):
     if await user_is_blocked(message.from_user.id):
         return
     await message.answer(
-        "Пробный период пока недоступен. По вопросам доступа напиши в поддержку.",
+        "🎁 <b>Попробуй Lumi VPN бесплатно!</b>\n\n"
+        "Мы хотим, чтобы ты познакомился с нашим сервисом.\n\n"
+        "⚡ Быстрое подключение\n"
+        "🥷 Обход глушилок\n"
+        "🔐 Безопасность соединения\n\n"
+        "Следи за обновлениями в нашем новостном канале!",
+        parse_mode="HTML",
         reply_markup=main_keyboard(),
     )
 
