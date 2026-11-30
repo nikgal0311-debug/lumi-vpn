@@ -1,4 +1,4 @@
-import asyncio
+ import asyncio
 import os
 from html import escape
 
@@ -62,11 +62,19 @@ async def start(message: Message):
     if await is_blocked(uid):
         await message.answer("⛔ Доступ к Lumi VPN ограничен. Если это ошибка, свяжитесь с поддержкой.")
         return
+
     await register_user(uid, message.from_user.username, message.from_user.first_name or "")
+
+    # Первое сообщение после нажатия Start
     await message.answer(
-        "💡 <b>Lumi VPN</b>\n\nДобро пожаловать!\n"
-        "Выбери нужный раздел в меню ниже.\n\n"
-        "⚠️ Тестовая версия: реальные VPN-подключения и платежи пока не подключены.",
+        "💜 <b>LUMI VPN</b>\n\n"
+        "Приветствуем тебя! Рады, что ты с нами. ✨\n\n"
+        "Добро пожаловать в Lumi VPN — пространство простого и удобного управления VPN-сервисом.\n\n"
+        "🌐 Выбирай сервер и знакомься с доступными локациями.\n"
+        "🔐 Управляй своим профилем и статусом подписки.\n"
+        "🎁 Изучай демо-возможности сервиса.\n\n"
+        "Твой личный кабинет уже готов. Выбери нужный раздел в меню ниже 👇\n\n"
+        "⚠️ <b>Демонстрационная версия:</b> реальные VPN-подключения и платежи пока не подключены.",
         reply_markup=main_keyboard(), parse_mode="HTML"
     )
 
