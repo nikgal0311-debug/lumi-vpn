@@ -9,182 +9,266 @@ from aiogram.utils.keyboard import ReplyKeyboardBuilder, InlineKeyboardBuilder
 from dotenv import load_dotenv
 
 from db import (
-    init_db, register_user, get_user, count_users, list_users,
-    set_demo_subscription, set_blocked, is_blocked, get_user_ids
+    init_db,
+    register_user,
+    get_user,
+    count_users,
+    list_users,
+    set_blocked,
+    is_blocked,
+    get_user_ids,
 )
 
 load_dotenv()
+
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
-ADMIN_IDS = {int(x.strip()) for x in os.getenv("ADMIN_IDS", "").split(",") if x.strip().isdigit()}
+ADMIN_IDS = {
+    int(value.strip())
+    for value in os.getenv("ADMIN_IDS", "").split(",")
+    if value.strip().isdigit()
+}
 SUPPORT_USERNAME = os.getenv("SUPPORT_USERNAME", "").strip().lstrip("@")
 CHANNEL_URL = os.getenv("CHANNEL_URL", "https://t.me/").strip()
 
 if not BOT_TOKEN:
-    raise RuntimeError("BOT_TOKEN не задан. Скопируйте .env.example в .env и добавьте токен.")
+    raise RuntimeError("Не задан BOT_TOKEN в переменных окружения.")
 
-bot = Bot(BOT_TOKEN)
+bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
+
 MAIN_BUTTONS = [
-    "🔑 Подключить VPN", "🌍 Выбрать сервер", "👤 Мой профиль",
-    "💳 Купить подписку", "🎁 Бесплатный период", "🆘 Поддержка", "📢 Наш канал",
+    "Подключить VPN",
+    "Выбрать сервер",
+    "Мой профиль",
+    "Купить подписку",
+    "Пробный период",
+    "Поддержка",
+    "Наш канал",
 ]
 
+
 def main_keyboard():
-    kb = ReplyKeyboardBuilder()
+    keyboard = ReplyKeyboardBuilder()
     for item in MAIN_BUTTONS:
-        kb.button(text=item)
-    kb.adjust(2, 2, 2, 1)
-    return kb.as_markup(resize_keyboard=True)
+        keyboard.button(text=item)
+    keyboard.adjust(2, 2, 2, 1)
+    return keyboard.as_markup(resize_keyboard=True)
+
 
 def admin_keyboard():
-    kb = InlineKeyboardBuilder()
-    kb.button(text="📊 Статистика", callback_data="adm:stats")
-    kb.button(text="👥 Пользователи", callback_data="adm:users")
-    kb.button(text="📣 Рассылка", callback_data="adm:broadcast")
-    kb.button(text="🚫 Заблокировать", callback_data="adm:block")
-    kb.button(text="✅ Разблокировать", callback_data="adm:unblock")
-    kb.adjust(2, 1, 2)
-    return kb.as_markup()
+    keyboard = InlineKeyboardBuilder()
+    keyboard.button(text="Статистика", callback_data="adm:stats")
+    keyboard.button(text="Пользователи", callback_data="adm:users")
+    keyboard.button(text="Рассылка", callback_data="adm:broadcast")
+    keyboard.button(text="Заблокировать", callback_data="adm:block")
+    keyboard.button(text="Разблокировать", callback_data="adm:unblock")
+    keyboard.adjust(2, 1, 2)
+    return keyboard.as_markup()
+
 
 def servers_keyboard():
-    kb = InlineKeyboardBuilder()
-    for code, title in [("nl", "🇳🇱 Нидерланды"), ("de", "🇩🇪 Германия"), ("fi", "🇫🇮 Финляндия"), ("us", "🇺🇸 США")]:
-        kb.button(text=title, callback_data=f"server:{code}")
-    kb.adjust(2)
-    return kb.as_markup()
+    keyboard = InlineKeyboardBuilder()
+    for code, title in [
+        ("nl", "Нидерланды"),
+        ("de", "Германия"),
+        ("fi", "Финляндия"),
+        ("us", "США"),
+    ]:
+        keyboard.button(text=title, callback_data=f"server:{code}")
+    keyboard.adjust(2)
+    return keyboard.as_markup()
+
 
 def is_admin(user_id: int) -> bool:
     return user_id in ADMIN_IDS
 
+
+async def user_is_blocked(user_id: int) -> bool:
+    return await is_blocked(user_id)
+
+
 @dp.message(CommandStart())
 async def start(message: Message):
-    uid = message.from_user.id
-    if await is_blocked(uid):
-        await message.answer("⛔ Доступ к Lumi VPN ограничен. Если это ошибка, свяжитесь с поддержкой.")
+    user = message.from_user
+    if user is None:
         return
 
-    await register_user(uid, message.from_user.username, message.from_user.first_name or "")
+    if await user_is_blocked(user.id):
+        await message.answer("Доступ к сервису ограничен. Если это ошибка, обратитесь в поддержку.")
+        return
 
-    # Первое сообщение после нажатия Start
+    await register_user(user.id, user.username, user.first_name or "")
     await message.answer(
-        "💜 <b>LUMI VPN</b>\n\n
-        "Lumi VPN — пространство простого и удобного сервиса.\n\n"
-        "🌐 Выбирай сервер и с обходом глушилок.\n"
-        "🔐 Управляй своим профилем и статусом подписки.\n"
-        "🎁 Изучай возможности сервиса.\n\n"
-        "Выбери нужный раздел в меню ниже 👇\n\n",
-         reply_markup=main_keyboard(), parse_mode="HTML"
+        "Lumi VPN\n\n"
+        "Привет! Рад тебя видеть.\n\n"
+        "Здесь ты можешь управлять своим профилем, выбрать сервер и посмотреть информацию о подписке.\n\n"
+        "Выбери нужный раздел в меню.",
+        reply_markup=main_keyboard(),
     )
+
 
 @dp.message(Command("id"))
 async def show_id(message: Message):
-    await message.answer(f"Твой Telegram ID: <code>{message.from_user.id}</code>", parse_mode="HTML")
+    await message.answer(
+        f"Твой Telegram ID: <code>{message.from_user.id}</code>",
+        parse_mode="HTML",
+    )
 
-@dp.message(F.text == "👤 Мой профиль")
+
+@dp.message(F.text == "Мой профиль")
 async def profile(message: Message):
-    uid = message.from_user.id
-    if await is_blocked(uid):
+    user_from_message = message.from_user
+    if user_from_message is None or await user_is_blocked(user_from_message.id):
         return
-    await register_user(uid, message.from_user.username, message.from_user.first_name or "")
-    user = await get_user(uid)
+
+    await register_user(
+        user_from_message.id,
+        user_from_message.username,
+        user_from_message.first_name or "",
+    )
+    user = await get_user(user_from_message.id)
+    if not user:
+        await message.answer("Не удалось загрузить профиль. Попробуй ещё раз.")
+        return
+
+    username = f"@{escape(user['username'])}" if user.get("username") else "не указан"
+    status = "Активна" if user.get("subscription_active") else "Не активна"
     await message.answer(
-        "👤 <b>Твой профиль Lumi VPN</b>\n\n"
-        f"🆔 ID: <code>{user['user_id']}</code>\n"
-        f"👤 Имя: {escape(user['first_name'] or '—')}\n"
-        f"🔗 Username: @{escape(user['username'] or 'не указан')}\n"
-        f"📅 Первый запуск: {escape(user['registered_at'])}\n"
-        f"💎 Статус: {'Демо активен' if user['subscription_active'] else 'Не активна'}",
-        parse_mode="HTML", reply_markup=main_keyboard()
+        "Мой профиль\n\n"
+        f"ID: <code>{user['user_id']}</code>\n"
+        f"Имя: {escape(user.get('first_name') or '—')}\n"
+        f"Username: {username}\n"
+        f"Дата регистрации: {escape(user['registered_at'])}\n"
+        f"Подписка: {status}",
+        parse_mode="HTML",
+        reply_markup=main_keyboard(),
     )
 
-@dp.message(F.text == "🌍 Выбрать сервер")
+
+@dp.message(F.text == "Выбрать сервер")
 async def choose_server(message: Message):
-    if await is_blocked(message.from_user.id):
+    if await user_is_blocked(message.from_user.id):
         return
     await message.answer(
-        "🌍 <b>Выбери сервер</b>\nСписок демонстрационный. Реальные VPN-конфигурации пока не выдаются.",
-        reply_markup=servers_keyboard(), parse_mode="HTML"
+        "Выбери подходящую локацию:",
+        reply_markup=servers_keyboard(),
     )
+
 
 @dp.callback_query(F.data.startswith("server:"))
 async def server_selected(callback: CallbackQuery):
-    names = {"nl": "Нидерланды", "de": "Германия", "fi": "Финляндия", "us": "США"}
+    names = {
+        "nl": "Нидерланды",
+        "de": "Германия",
+        "fi": "Финляндия",
+        "us": "США",
+    }
     code = callback.data.split(":", 1)[1]
     await callback.answer()
     await callback.message.answer(
-        f"🌍 Выбран сервер: <b>{names.get(code, 'Неизвестный сервер')}</b>\n"
-        "Статус: 🟡 демо\nРеальное подключение пока не настроено.",
-        parse_mode="HTML", reply_markup=main_keyboard()
+        f"Выбрана локация: {names.get(code, 'неизвестно')}\n\n"
+        "Настройка подключения для этой локации пока недоступна. Попробуй позже или обратись в поддержку.",
+        reply_markup=main_keyboard(),
     )
 
-@dp.message(F.text == "🔑 Подключить VPN")
+
+@dp.message(F.text == "Подключить VPN")
 async def connect(message: Message):
-    if not await is_blocked(message.from_user.id):
-        await message.answer("🔑 <b>Подключение Lumi VPN</b>\nФункция находится в разработке. Реальный VPN пока не подключён.",
-                             parse_mode="HTML", reply_markup=main_keyboard())
+    if await user_is_blocked(message.from_user.id):
+        return
+    await message.answer(
+        "Подключение пока недоступно. Информация о запуске сервиса появится здесь.",
+        reply_markup=main_keyboard(),
+    )
 
-@dp.message(F.text == "💳 Купить подписку")
+
+@dp.message(F.text == "Купить подписку")
 async def buy(message: Message):
-    if not await is_blocked(message.from_user.id):
-        await message.answer("💳 Оплата пока не подключена. Это демонстрационный экран, деньги не списываются.",
-                             reply_markup=main_keyboard())
+    if await user_is_blocked(message.from_user.id):
+        return
+    await message.answer(
+        "Покупка подписки пока недоступна. Когда оплата будет подключена, здесь появятся тарифы.",
+        reply_markup=main_keyboard(),
+    )
 
-@dp.message(F.text == "🎁 Бесплатный период")
+
+@dp.message(F.text == "Пробный период")
 async def trial(message: Message):
-    uid = message.from_user.id
-    if await is_blocked(uid):
+    if await user_is_blocked(message.from_user.id):
         return
-    user = await get_user(uid)
-    if user and user["trial_used"]:
-        await message.answer("🎁 Ты уже использовал демо-период.", reply_markup=main_keyboard())
-        return
-    await set_demo_subscription(uid, trial=True)
-    await message.answer("🎁 Демо-статус включён в профиле. Реальный VPN-доступ не предоставляется.",
-                         reply_markup=main_keyboard())
+    await message.answer(
+        "Пробный период пока недоступен. По вопросам доступа напиши в поддержку.",
+        reply_markup=main_keyboard(),
+    )
 
-@dp.message(F.text == "🆘 Поддержка")
+
+@dp.message(F.text == "Поддержка")
 async def support(message: Message):
-    if await is_blocked(message.from_user.id):
+    if await user_is_blocked(message.from_user.id):
         return
-    text = f"🆘 Поддержка: @{SUPPORT_USERNAME}" if SUPPORT_USERNAME else "🆘 Контакт поддержки пока не настроен."
-    await message.answer(text, reply_markup=main_keyboard())
+    if SUPPORT_USERNAME:
+        await message.answer(
+            f"По всем вопросам можно написать в поддержку: @{escape(SUPPORT_USERNAME)}",
+            parse_mode="HTML",
+            reply_markup=main_keyboard(),
+        )
+    else:
+        await message.answer(
+            "Контакт поддержки пока не указан.",
+            reply_markup=main_keyboard(),
+        )
 
-@dp.message(F.text == "📢 Наш канал")
+
+@dp.message(F.text == "Наш канал")
 async def channel(message: Message):
-    if not await is_blocked(message.from_user.id):
-        await message.answer(f"📢 Новости Lumi VPN:\n{CHANNEL_URL}", reply_markup=main_keyboard())
+    if await user_is_blocked(message.from_user.id):
+        return
+    await message.answer(
+        f"Новости и обновления: {CHANNEL_URL}",
+        reply_markup=main_keyboard(),
+    )
+
 
 @dp.message(Command("admin"))
 async def admin(message: Message):
     if not is_admin(message.from_user.id):
-        await message.answer("⛔ Нет доступа.")
+        await message.answer("Нет доступа.")
         return
-    await message.answer("🛠 <b>Панель администратора Lumi VPN</b>", reply_markup=admin_keyboard(), parse_mode="HTML")
+    await message.answer("Панель администратора", reply_markup=admin_keyboard())
+
 
 @dp.callback_query(F.data.startswith("adm:"))
 async def admin_actions(callback: CallbackQuery):
     if not is_admin(callback.from_user.id):
         await callback.answer("Нет доступа", show_alert=True)
         return
+
     action = callback.data.split(":", 1)[1]
     await callback.answer()
+
     if action == "stats":
-        await callback.message.answer(f"📊 Всего пользователей: <b>{await count_users()}</b>", parse_mode="HTML")
+        await callback.message.answer(f"Всего пользователей: {await count_users()}")
     elif action == "users":
         rows = await list_users(20)
         if not rows:
             await callback.message.answer("Пользователей пока нет.")
-        else:
-            lines = ["👥 <b>Последние 20 пользователей</b>"]
-            for row in rows:
-                lines.append(f"• <code>{row['user_id']}</code> — @{escape(row['username'] or 'нет username')} — {escape(row['registered_at'])}")
-            await callback.message.answer("\n".join(lines), parse_mode="HTML")
+            return
+        lines = ["Последние 20 пользователей:"]
+        for row in rows:
+            username = f"@{escape(row['username'])}" if row.get("username") else "без username"
+            lines.append(
+                f"<code>{row['user_id']}</code> — {username} — {escape(row['registered_at'])}"
+            )
+        await callback.message.answer("\n".join(lines), parse_mode="HTML")
     elif action in ("block", "unblock"):
         await callback.message.answer(
-            "Отправь команду:\n/block ID — заблокировать\n/unblock ID — разблокировать"
+            "Используй команды:\n/block ID — заблокировать\n/unblock ID — разблокировать"
         )
     elif action == "broadcast":
-        await callback.message.answer("Отправь /broadcast Текст сообщения — бот разошлёт его всем зарегистрированным пользователям.")
+        await callback.message.answer(
+            "Отправь сообщение командой:\n/broadcast Текст сообщения"
+        )
+
 
 @dp.message(Command("block"))
 async def block_user(message: Message):
@@ -195,7 +279,8 @@ async def block_user(message: Message):
         await message.answer("Формат: /block TELEGRAM_ID")
         return
     await set_blocked(int(parts[1]), True)
-    await message.answer("🚫 Пользователь заблокирован, если он есть в базе.")
+    await message.answer("Пользователь заблокирован, если он есть в базе.")
+
 
 @dp.message(Command("unblock"))
 async def unblock_user(message: Message):
@@ -206,7 +291,8 @@ async def unblock_user(message: Message):
         await message.answer("Формат: /unblock TELEGRAM_ID")
         return
     await set_blocked(int(parts[1]), False)
-    await message.answer("✅ Пользователь разблокирован, если он есть в базе.")
+    await message.answer("Пользователь разблокирован, если он есть в базе.")
+
 
 @dp.message(Command("broadcast"))
 async def broadcast(message: Message):
@@ -216,20 +302,27 @@ async def broadcast(message: Message):
     if not text:
         await message.answer("Формат: /broadcast Текст сообщения")
         return
-    ids = await get_user_ids()
-    sent = failed = 0
-    for uid in ids:
+
+    user_ids = await get_user_ids()
+    sent = 0
+    failed = 0
+    for user_id in user_ids:
         try:
-            if not await is_blocked(uid):
-                await bot.send_message(uid, text)
+            if not await user_is_blocked(user_id):
+                await bot.send_message(user_id, text)
                 sent += 1
         except Exception:
             failed += 1
-    await message.answer(f"📣 Рассылка завершена.\nОтправлено: {sent}\nНе доставлено: {failed}")
+
+    await message.answer(
+        f"Рассылка завершена.\nОтправлено: {sent}\nНе доставлено: {failed}"
+    )
+
 
 async def main():
     await init_db()
     await dp.start_polling(bot)
+
 
 if __name__ == "__main__":
     asyncio.run(main())
