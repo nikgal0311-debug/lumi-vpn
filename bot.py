@@ -37,13 +37,13 @@ bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
 
 MAIN_BUTTONS = [
-    "Подключить VPN",
-    "Выбрать сервер",
-    "Мой профиль",
-    "Купить подписку",
-    "Пробный период",
-    "Поддержка",
-    "Наш канал",
+    "🔑 Подключить VPN",
+    "🌍 Выбрать сервер",
+    "👤 Мой профиль",
+    "💳 Купить подписку",
+    "🎁 Пробный период",
+    "🆘 Поддержка",
+    "📢 Наш канал",
 ]
 
 
@@ -69,10 +69,10 @@ def admin_keyboard():
 def servers_keyboard():
     keyboard = InlineKeyboardBuilder()
     for code, title in [
-        ("nl", "Нидерланды"),
-        ("de", "Германия"),
-        ("fi", "Финляндия"),
-        ("us", "США"),
+        ("nl", "🇳🇱 Нидерланды"),
+        ("de", "🇩🇪 Германия"),
+        ("fi", "🇫🇮 Финляндия"),
+        ("us", "🇺🇸 США"),
     ]:
         keyboard.button(text=title, callback_data=f"server:{code}")
     keyboard.adjust(2)
@@ -99,11 +99,15 @@ async def start(message: Message):
 
     await register_user(user.id, user.username, user.first_name or "")
     await message.answer(
-        "Lumi VPN\n\n"
-        "Привет! Рад тебя видеть.\n\n"
-        "Здесь ты можешь управлять своим профилем, выбрать сервер и посмотреть информацию о подписке.\n\n"
-        "Выбери нужный раздел в меню.",
+        "💜 <b>LUMI VPN</b>\n\n"
+        "Добро пожаловать в Lumi VPN — сервис простого и удобного управления VPN.\n\n"
+        "🥷 Обход белых списков\n"
+        "👾 Игры с низким пингом\n"
+        "🔥 TikTok, Telegram и YouTube без вылетов и перебоев\n"
+        "⚡️ Высокая скорость и доступная цена\n\n"
+        "Выбери нужный раздел в меню ниже 👇",
         reply_markup=main_keyboard(),
+        parse_mode="HTML",
     )
 
 
@@ -115,7 +119,7 @@ async def show_id(message: Message):
     )
 
 
-@dp.message(F.text == "Мой профиль")
+@dp.message(F.text == "👤 Мой профиль")
 async def profile(message: Message):
     user_from_message = message.from_user
     if user_from_message is None or await user_is_blocked(user_from_message.id):
@@ -134,23 +138,23 @@ async def profile(message: Message):
     username = f"@{escape(user['username'])}" if user.get("username") else "не указан"
     status = "Активна" if user.get("subscription_active") else "Не активна"
     await message.answer(
-        "Мой профиль\n\n"
-        f"ID: <code>{user['user_id']}</code>\n"
+        "👤 <b>Мой профиль</b>\n\n"
+        f"🆔 ID: <code>{user['user_id']}</code>\n"
         f"Имя: {escape(user.get('first_name') or '—')}\n"
         f"Username: {username}\n"
-        f"Дата регистрации: {escape(user['registered_at'])}\n"
-        f"Подписка: {status}",
+        f"📅 Дата регистрации: {escape(user['registered_at'])}\n"
+        f"💳 Подписка: {status}",
         parse_mode="HTML",
         reply_markup=main_keyboard(),
     )
 
 
-@dp.message(F.text == "Выбрать сервер")
+@dp.message(F.text == "🌍 Выбрать сервер")
 async def choose_server(message: Message):
     if await user_is_blocked(message.from_user.id):
         return
     await message.answer(
-        "Выбери подходящую локацию:",
+        "🌍 Выбери подходящую локацию:",
         reply_markup=servers_keyboard(),
     )
 
@@ -166,13 +170,13 @@ async def server_selected(callback: CallbackQuery):
     code = callback.data.split(":", 1)[1]
     await callback.answer()
     await callback.message.answer(
-        f"Выбрана локация: {names.get(code, 'неизвестно')}\n\n"
+        f"🌍 Выбрана локация: {names.get(code, 'неизвестно')}\n\n"
         "Настройка подключения для этой локации пока недоступна. Попробуй позже или обратись в поддержку.",
         reply_markup=main_keyboard(),
     )
 
 
-@dp.message(F.text == "Подключить VPN")
+@dp.message(F.text == "🔑 Подключить VPN")
 async def connect(message: Message):
     if await user_is_blocked(message.from_user.id):
         return
@@ -182,7 +186,7 @@ async def connect(message: Message):
     )
 
 
-@dp.message(F.text == "Купить подписку")
+@dp.message(F.text == "💳 Купить подписку")
 async def buy(message: Message):
     if await user_is_blocked(message.from_user.id):
         return
@@ -192,7 +196,7 @@ async def buy(message: Message):
     )
 
 
-@dp.message(F.text == "Пробный период")
+@dp.message(F.text == "🎁 Пробный период")
 async def trial(message: Message):
     if await user_is_blocked(message.from_user.id):
         return
@@ -202,30 +206,40 @@ async def trial(message: Message):
     )
 
 
-@dp.message(F.text == "Поддержка")
+@dp.message(F.text == "🆘 Поддержка")
 async def support(message: Message):
     if await user_is_blocked(message.from_user.id):
         return
-    if SUPPORT_USERNAME:
-        await message.answer(
-            f"По всем вопросам можно написать в поддержку: @{escape(SUPPORT_USERNAME)}",
-            parse_mode="HTML",
-            reply_markup=main_keyboard(),
-        )
-    else:
-        await message.answer(
-            "Контакт поддержки пока не указан.",
-            reply_markup=main_keyboard(),
-        )
+    await message.answer(
+        "🆘 <b>Служба поддержки Lumi VPN</b>\n\n"
+        "Возникли проблемы или есть вопросы? Отпиши сюда: @delovoi_ka\n\n"
+        "📌 Мы готовы помочь, если:\n"
+        "• Не получается подключиться\n"
+        "• Возникли проблемы с подпиской\n"
+        "• Не работает сервер\n"
+        "• Есть предложения по улучшению",
+        parse_mode="HTML",
+        reply_markup=main_keyboard(),
+    )
 
 
-@dp.message(F.text == "Наш канал")
+@dp.message(F.text == "📢 Наш канал")
 async def channel(message: Message):
     if await user_is_blocked(message.from_user.id):
         return
     await message.answer(
-        f"Новости и обновления: {CHANNEL_URL}",
+        "📢 <b>Новости Lumi VPN</b>\n\n"
+        "Подписывайся на наш официальный канал!\n\n"
+        "https://t.me/lumivpn1\n\n"
+        "Там ты найдёшь:\n\n"
+        "🚀 Новости и обновления\n"
+        "🌍 Информацию о новых серверах\n"
+        "⚡️ Улучшения скорости\n"
+        "🎁 Акции и специальные предложения\n\n"
+        "💜 Будь частью Lumi VPN!",
         reply_markup=main_keyboard(),
+        parse_mode="HTML",
+        disable_web_page_preview=True,
     )
 
 
