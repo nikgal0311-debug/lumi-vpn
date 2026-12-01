@@ -5,7 +5,13 @@ from html import escape
 from aiogram import Bot, Dispatcher, F
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command, CommandStart
-from aiogram.types import Message, CallbackQuery, FSInputFile, ReplyKeyboardRemove
+from aiogram.types import (
+    Message,
+    CallbackQuery,
+    FSInputFile,
+    InputMediaPhoto,
+    ReplyKeyboardRemove,
+)
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from dotenv import load_dotenv
 
@@ -53,6 +59,13 @@ def main_keyboard():
     return kb.as_markup()
 
 
+def back_keyboard():
+    """Одна кнопка возврата в главное меню для всех внутренних экранов."""
+    kb = InlineKeyboardBuilder()
+    kb.button(text="‹  В главное меню", callback_data="menu:home")
+    return kb.as_markup()
+
+
 def servers_keyboard():
     kb = InlineKeyboardBuilder()
     kb.button(text="◈  Нидерланды", callback_data="server:nl")
@@ -95,14 +108,54 @@ def welcome_caption() -> str:
     )
 
 
+BANNERS_DIR = os.path.join(BASE_DIR, "banners")
+# Кэш file_id, чтобы не загружать картинку заново при каждом нажатии.
+_banner_cache = {}
+
+
+def banner_for(callback: CallbackQuery):
+    """Возвращает баннер раздела. Файлы кладём в папку banners/:
+    connect.png, servers.png, profile.png, buy.png, trial.png, support.png, channel.png.
+    Если файла раздела нет, берётся общий lumi_banner.png."""
+    data = callback.data or ""
+    kind, _, value = data.partition(":")
+    if kind == "server":
+        name = "servers"
+    elif kind == "menu" and value not in ("home", ""):
+        name = value
+    else:
+        name = None
+
+    if name:
+        path = os.path.join(BANNERS_DIR, f"{name}.png")
+        if os.path.isfile(path):
+            return path
+    return BANNER_PATH if os.path.isfile(BANNER_PATH) else None
+
+
 async def update_menu_message(callback: CallbackQuery, text: str, markup=None):
-    """Обновляет подпись баннера или текст сообщения, не создавая пустых сообщений."""
+    """Заменяет текущий экран целиком: картинка + текст + кнопки.
+    Старые кнопки главного меню пропадают, вместо них кнопки нового экрана."""
     message = callback.message
     if message is None or not text.strip():
         return
 
+    banner = banner_for(callback)
+
     try:
-        if message.photo:
+        if message.photo and banner:
+            media_src = _banner_cache.get(banner) or FSInputFile(banner)
+            result = await message.edit_media(
+                media=InputMediaPhoto(
+                    media=media_src,
+                    caption=text,
+                    parse_mode="HTML",
+                ),
+                reply_markup=markup,
+            )
+            if isinstance(result, Message) and result.photo:
+                _banner_cache[banner] = result.photo[-1].file_id
+        elif message.photo:
             await message.edit_caption(
                 caption=text,
                 reply_markup=markup,
@@ -116,9 +169,22 @@ async def update_menu_message(callback: CallbackQuery, text: str, markup=None):
                 disable_web_page_preview=True,
             )
     except TelegramBadRequest as exc:
-        # Telegram сообщает об ошибке, если текст и клавиатура уже такие же.
-        if "message is not modified" not in str(exc).lower():
-            # Резервный вариант для сообщений, которые нельзя редактировать.
+        if "message is not modified" in str(exc).lower():
+            return
+        # Резерв: удаляем старое сообщение (вместе с его кнопками)
+        # и отправляем экран заново, чтобы старое меню не оставалось в чате.
+        try:
+            await message.delete()
+        except TelegramBadRequest:
+            pass
+        if banner:
+            await message.answer_photo(
+                photo=_banner_cache.get(banner) or FSInputFile(banner),
+                caption=text,
+                reply_markup=markup,
+                parse_mode="HTML",
+            )
+        else:
             await message.answer(
                 text,
                 reply_markup=markup,
@@ -191,7 +257,7 @@ async def menu_actions(callback: CallbackQuery):
             "✦ Быстрое подключение\n"
             "◈ Серверы в разных странах\n"
             "⌑ Защиту соединения",
-            main_keyboard(),
+            back_keyboard(),
         )
 
     elif action == "servers":
@@ -209,7 +275,7 @@ async def menu_actions(callback: CallbackQuery):
             await update_menu_message(
                 callback,
                 "♙ <b>Мой профиль</b>\n\nНе удалось загрузить профиль. Попробуй ещё раз.",
-                main_keyboard(),
+                back_keyboard(),
             )
             return
 
@@ -223,7 +289,7 @@ async def menu_actions(callback: CallbackQuery):
             f"Username: {username}\n"
             f"◷ Дата регистрации: {escape(profile.get('registered_at') or '—')}\n"
             f"▤ Подписка: {status}",
-            main_keyboard(),
+            back_keyboard(),
         )
 
     elif action == "buy":
@@ -235,7 +301,7 @@ async def menu_actions(callback: CallbackQuery):
             "▣ Возможность подключить до 3-х устройств\n"
             "✦ Удобный и простой интерфейс\n\n"
             "<i>Оплата пока не подключена. Деньги не списываются.</i>",
-            main_keyboard(),
+            back_keyboard(),
         )
 
     elif action == "trial":
@@ -248,7 +314,7 @@ async def menu_actions(callback: CallbackQuery):
             "⌑ Безопасность соединения\n\n"
             "Следи за обновлениями в нашем новостном канале!\n\n"
             "<i>Пробный VPN-доступ пока не активируется: серверная часть ещё в разработке.</i>",
-            main_keyboard(),
+            back_keyboard(),
         )
 
     elif action == "support":
@@ -261,7 +327,7 @@ async def menu_actions(callback: CallbackQuery):
             "• Возникли проблемы с подпиской\n"
             "• Не работает сервер\n"
             "• Есть предложения по улучшению",
-            main_keyboard(),
+            back_keyboard(),
         )
 
     elif action == "channel":
@@ -276,7 +342,7 @@ async def menu_actions(callback: CallbackQuery):
             "ϟ Улучшения скорости\n"
             "✧ Акции и специальные предложения\n\n"
             "💜 Будь частью Lumi VPN!",
-            main_keyboard(),
+            back_keyboard(),
         )
 
     else:
@@ -312,7 +378,7 @@ async def server_selected(callback: CallbackQuery):
         f"◉ <b>Выбран сервер: {name}</b>\n\n"
         "Статус: демонстрационный.\n"
         "Реальное подключение для этой локации пока не настроено.",
-        main_keyboard(),
+        back_keyboard(),
     )
 
 
@@ -408,6 +474,8 @@ async def broadcast(message: Message):
 
     user_ids = await get_user_ids()
     sent = 0
+
+    
     failed = 0
     for user_id in user_ids:
         try:
