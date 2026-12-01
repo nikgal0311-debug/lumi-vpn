@@ -474,8 +474,6 @@ async def broadcast(message: Message):
 
     user_ids = await get_user_ids()
     sent = 0
-
-    
     failed = 0
     for user_id in user_ids:
         try:
