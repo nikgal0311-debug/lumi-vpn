@@ -113,10 +113,29 @@ BANNERS_DIR = os.path.join(BASE_DIR, "banners")
 _banner_cache = {}
 
 
+# Имена файлов, под которыми баннер может лежать (в папке banners/ или рядом с bot.py).
+BANNER_FILES = {
+    "connect": ["connect.png", "01_connect_vpn.png"],
+    "servers": ["servers.png", "02_servers.png"],
+    "profile": ["profile.png", "03_profile.png"],
+    "buy": ["buy.png", "04_subscription.png"],
+    "trial": ["trial.png", "05_trial_period.png"],
+    "support": ["support.png", "06_support.png"],
+    "channel": ["channel.png", "07_channel.png"],
+}
+
+
+def find_banner(name: str):
+    for filename in BANNER_FILES.get(name, []):
+        for folder in (BANNERS_DIR, BASE_DIR):
+            path = os.path.join(folder, filename)
+            if os.path.isfile(path):
+                return path
+    return None
+
+
 def banner_for(callback: CallbackQuery):
-    """Возвращает баннер раздела. Файлы кладём в папку banners/:
-    connect.png, servers.png, profile.png, buy.png, trial.png, support.png, channel.png.
-    Если файла раздела нет, берётся общий lumi_banner.png."""
+    """Баннер раздела; если файла нет, берётся общий lumi_banner.png."""
     data = callback.data or ""
     kind, _, value = data.partition(":")
     if kind == "server":
@@ -127,9 +146,10 @@ def banner_for(callback: CallbackQuery):
         name = None
 
     if name:
-        path = os.path.join(BANNERS_DIR, f"{name}.png")
-        if os.path.isfile(path):
+        path = find_banner(name)
+        if path:
             return path
+        print(f"[banner] не найден баннер раздела '{name}', показываю общий", flush=True)
     return BANNER_PATH if os.path.isfile(BANNER_PATH) else None
 
 
@@ -391,6 +411,31 @@ async def show_id(message: Message):
         )
 
 
+@dp.message(Command("banners"))
+async def banners_debug(message: Message):
+    if message.from_user is None or not is_admin(message.from_user.id):
+        await message.answer("Нет доступа. Свой ID можно узнать командой /id и добавить в ADMIN_IDS.")
+        return
+
+    lines = [f"Папка бота: {BASE_DIR}", ""]
+    lines.append(f"lumi_banner.png: {'есть' if os.path.isfile(BANNER_PATH) else 'НЕТ'}")
+    for name in BANNER_FILES:
+        path = find_banner(name)
+        lines.append(f"{name}: {os.path.relpath(path, BASE_DIR) if path else 'НЕ НАЙДЕН'}")
+
+    try:
+        lines.append("")
+        lines.append("Файлы в папке бота: " + ", ".join(sorted(os.listdir(BASE_DIR))))
+        if os.path.isdir(BANNERS_DIR):
+            lines.append("Файлы в banners/: " + ", ".join(sorted(os.listdir(BANNERS_DIR))))
+        else:
+            lines.append("Папки banners/ нет")
+    except OSError as exc:
+        lines.append(f"Ошибка чтения папки: {exc}")
+
+    await message.answer(escape("\n".join(lines)), parse_mode="HTML")
+
+
 @dp.message(Command("admin"))
 async def admin(message: Message):
     if message.from_user is None or not is_admin(message.from_user.id):
@@ -490,6 +535,11 @@ async def broadcast(message: Message):
 
 async def main():
     await init_db()
+    print(f"[banner] BASE_DIR = {BASE_DIR}", flush=True)
+    print(f"[banner] lumi_banner.png: {'есть' if os.path.isfile(BANNER_PATH) else 'НЕТ'}", flush=True)
+    for _name in BANNER_FILES:
+        _path = find_banner(_name)
+        print(f"[banner] {_name}: {_path or 'НЕ НАЙДЕН'}", flush=True)
     # Запускаем только polling; не запускайте второй экземпляр этого же бота.
     await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
 
