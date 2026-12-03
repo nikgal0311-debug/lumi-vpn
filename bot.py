@@ -49,12 +49,12 @@ BANNER_PATH = os.path.join(BASE_DIR, "lumi_banner.png")
 def main_keyboard():
     kb = InlineKeyboardBuilder()
     kb.button(text="ϟ  Твоя подписка", callback_data="menu:connect")
-    kb.button(text="▤  Купить подписку", callback_data="menu:buy")
     kb.button(text="♙  Твой профиль", callback_data="menu:profile")
-    kb.button(text="⌘  Поддержка", callback_data="menu:support")
+    kb.button(text="▤  Купить подписку", callback_data="menu:buy")
     kb.button(text="✧  Lumi VPN — бесплатно", callback_data="menu:trial")
+    kb.button(text="⌘  Поддержка", callback_data="menu:support")
     kb.button(text="◈  Новостной канал", callback_data="menu:channel")
-    kb.adjust(1, 1, 1, 1, 1, 1)
+    kb.adjust(1, 2, 1, 2)
     return kb.as_markup()
 
 
@@ -62,17 +62,6 @@ def back_keyboard():
     """Одна кнопка возврата в главное меню для всех внутренних экранов."""
     kb = InlineKeyboardBuilder()
     kb.button(text="‹  В главное меню", callback_data="menu:home")
-    return kb.as_markup()
-
-
-def servers_keyboard():
-    kb = InlineKeyboardBuilder()
-    kb.button(text="◈  Нидерланды", callback_data="server:nl")
-    kb.button(text="◈  Германия", callback_data="server:de")
-    kb.button(text="◈  Финляндия", callback_data="server:fi")
-    kb.button(text="◈  США", callback_data="server:us")
-    kb.button(text="‹  Главное меню", callback_data="menu:home")
-    kb.adjust(2, 2, 1)
     return kb.as_markup()
 
 
@@ -97,10 +86,13 @@ async def user_is_blocked(user_id: int) -> bool:
 
 def welcome_caption() -> str:
     return (
-        "<b>LUMI VPN</b>\n\n"
-        "У других загрузка, у тебя всё открывается.\n"
-        "Включил и забыл.\n\n"
-        "Выбери раздел ниже 👇"
+        "💜 <b>LUMI VPN</b>\n\n"
+        "Добро пожаловать в Lumi VPN — сервис простого и удобного управления VPN.\n\n"
+        "♢ Обход белых списков\n"
+        "♧ Игры с низким пингом\n"
+        "✦ TikTok, Telegram и YouTube без вылетов и перебоев\n"
+        "ϟ Высокая скорость и доступная цена\n\n"
+        "Выбери нужный раздел в меню ниже ↓"
     )
 
 
@@ -112,7 +104,6 @@ _banner_cache = {}
 # Имена файлов, под которыми баннер может лежать (в папке banners/ или рядом с bot.py).
 BANNER_FILES = {
     "connect": ["connect.png", "01_connect_vpn.png"],
-    "servers": ["servers.png", "02_servers.png"],
     "profile": ["profile.png", "03_profile.png"],
     "buy": ["buy.png", "04_subscription.png"],
     "trial": ["trial.png", "05_trial_period.png"],
@@ -134,9 +125,7 @@ def banner_for(callback: CallbackQuery):
     """Баннер раздела; если файла нет, берётся общий lumi_banner.png."""
     data = callback.data or ""
     kind, _, value = data.partition(":")
-    if kind == "server":
-        name = "servers"
-    elif kind == "menu" and value not in ("home", ""):
+    if kind == "menu" and value not in ("home", ""):
         name = value
     else:
         name = None
@@ -266,17 +255,9 @@ async def menu_actions(callback: CallbackQuery):
     elif action == "connect":
         await update_menu_message(
             callback,
-            "🔑 <b>Твоя подписка</b>\n\n"
-            "Твой ключ со всеми возможностями нашего сервиса 👇",
+            "<b>Твоя подписка</b>\n\n"
+            "Твой ключ со всеми возможностями нашего сервиса👇",
             back_keyboard(),
-        )
-
-    elif action == "servers":
-        await update_menu_message(
-            callback,
-            "◉ <b>Выбор сервера</b>\n\nВыбери подходящую локацию.\n"
-            "<i>Список демонстрационный: реальные VPN-конфигурации пока не подключены.</i>",
-            servers_keyboard(),
         )
 
     elif action == "profile":
@@ -285,7 +266,7 @@ async def menu_actions(callback: CallbackQuery):
         if not profile:
             await update_menu_message(
                 callback,
-                "♙ <b>Мой профиль</b>\n\nНе удалось загрузить профиль. Попробуй ещё раз.",
+                "♙ <b>Твой профиль</b>\n\nНе удалось загрузить профиль. Попробуй ещё раз.",
                 back_keyboard(),
             )
             return
@@ -294,7 +275,7 @@ async def menu_actions(callback: CallbackQuery):
         status = "Активна (демо)" if profile.get("subscription_active") else "Не активна"
         await update_menu_message(
             callback,
-            "♙ <b>Мой профиль Lumi VPN</b>\n\n"
+            "♙ <b>Твой профиль</b>\n\n"
             f"⌑ ID: <code>{profile['user_id']}</code>\n"
             f"Имя: {escape(profile.get('first_name') or '—')}\n"
             f"Username: {username}\n"
@@ -306,7 +287,7 @@ async def menu_actions(callback: CallbackQuery):
     elif action == "buy":
         await update_menu_message(
             callback,
-            "▤ <b>Купить подписку</b>\n\n"
+            "<b>Купить подписку</b>\n\n"
             "Твои тарифы 👇",
             back_keyboard(),
         )
@@ -314,7 +295,7 @@ async def menu_actions(callback: CallbackQuery):
     elif action == "trial":
         await update_menu_message(
             callback,
-            "✧ <b>Lumi VPN — бесплатно</b>\n\n"
+            "<b>Lumi VPN — бесплатно</b>\n\n"
             "Протестируй наш сервис абсолютно бесплатно на 3 дня 👇",
             back_keyboard(),
         )
@@ -322,8 +303,8 @@ async def menu_actions(callback: CallbackQuery):
     elif action == "support":
         await update_menu_message(
             callback,
-            "⌘ <b>Поддержка</b>\n\n"
-            "Поможем при проблемах и курьёзных ситуациях, пиши сюда 👇\n"
+            "<b>Поддержка</b>\n\n"
+            "Поможем при проблемах и курьезных ситуациях, пиши сюда 👇\n\n"
             "@houmeone",
             back_keyboard(),
         )
@@ -331,47 +312,14 @@ async def menu_actions(callback: CallbackQuery):
     elif action == "channel":
         await update_menu_message(
             callback,
-            "◈ <b>Новостной канал</b>\n\n"
-            "Всё о нашем сервисе, и даже больше, подписывайся, чтоб ничего не пропустить 👇\n\n"
+            "<b>Новостной канал</b>\n\n"
+            "Все о нашем сервисе, и даже больше, подписывайся чтоб ничего не пропустить👇\n\n"
             "https://t.me/lumivpn1",
             back_keyboard(),
         )
 
     else:
         await update_menu_message(callback, welcome_caption(), main_keyboard())
-
-
-@dp.callback_query(F.data.startswith("server:"))
-async def server_selected(callback: CallbackQuery):
-    if await user_is_blocked(callback.from_user.id):
-        await callback.answer("Доступ ограничен", show_alert=True)
-        return
-
-    names = {
-        "nl": "Нидерланды",
-        "de": "Германия",
-        "fi": "Финляндия",
-        "us": "США",
-    }
-    code = callback.data.split(":", 1)[1]
-    name = names.get(code)
-    await callback.answer()
-
-    if name is None:
-        await update_menu_message(
-            callback,
-            "◉ <b>Сервер не найден</b>\n\nВыбери другую локацию.",
-            servers_keyboard(),
-        )
-        return
-
-    await update_menu_message(
-        callback,
-        f"◉ <b>Выбран сервер: {name}</b>\n\n"
-        "Статус: демонстрационный.\n"
-        "Реальное подключение для этой локации пока не настроено.",
-        back_keyboard(),
-    )
 
 
 @dp.message(Command("id"))
