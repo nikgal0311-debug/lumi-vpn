@@ -5,7 +5,13 @@ from html import escape
 from aiogram import Bot, Dispatcher, F
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command, CommandStart
-from aiogram.types import Message, CallbackQuery, FSInputFile, InputMediaPhoto, ReplyKeyboardRemove
+from aiogram.types import (
+    Message,
+    CallbackQuery,
+    FSInputFile,
+    InputMediaPhoto,
+    ReplyKeyboardRemove,
+)
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from dotenv import load_dotenv
 
@@ -36,17 +42,6 @@ bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 BANNER_PATH = os.path.join(BASE_DIR, "lumi_banner.png")
-IMAGES_DIR = os.path.join(BASE_DIR, "images")
-
-SECTION_IMAGES = {
-    "connect": os.path.join(IMAGES_DIR, "01_connect_vpn.png"),
-    "servers": os.path.join(IMAGES_DIR, "02_servers.png"),
-    "profile": os.path.join(IMAGES_DIR, "03_profile.png"),
-    "buy": os.path.join(IMAGES_DIR, "04_subscription.png"),
-    "trial": os.path.join(IMAGES_DIR, "05_trial_period.png"),
-    "support": os.path.join(IMAGES_DIR, "06_support.png"),
-    "channel": os.path.join(IMAGES_DIR, "07_channel.png"),
-}
 
 # Все значки меню — единый набор символов в фиолетовой стилистике.
 # Telegram не позволяет задавать цвет обычным кнопкам; это именно символы-глифы.
@@ -103,52 +98,80 @@ async def user_is_blocked(user_id: int) -> bool:
 def welcome_caption() -> str:
     return (
         "<b>LUMI VPN</b>\n\n"
-        "У других загрузка, у тебя всё открывается.\n\n"
+        "У других загрузка, у тебя всё открывается.\n"
         "Включил и забыл.\n\n"
         "Выбери раздел ниже 👇"
     )
 
 
-async def update_menu_message(
-    callback: CallbackQuery,
-    text: str,
-    markup=None,
-    image_path: str | None = None,
-):
-    """Меняет фото/подпись и клавиатуру в том же сообщении."""
+BANNERS_DIR = os.path.join(BASE_DIR, "banners")
+# Кэш file_id, чтобы не загружать картинку заново при каждом нажатии.
+_banner_cache = {}
+
+
+# Имена файлов, под которыми баннер может лежать (в папке banners/ или рядом с bot.py).
+BANNER_FILES = {
+    "connect": ["connect.png", "01_connect_vpn.png"],
+    "servers": ["servers.png", "02_servers.png"],
+    "profile": ["profile.png", "03_profile.png"],
+    "buy": ["buy.png", "04_subscription.png"],
+    "trial": ["trial.png", "05_trial_period.png"],
+    "support": ["support.png", "06_support.png"],
+    "channel": ["channel.png", "07_channel.png"],
+}
+
+
+def find_banner(name: str):
+    for filename in BANNER_FILES.get(name, []):
+        for folder in (BANNERS_DIR, BASE_DIR):
+            path = os.path.join(folder, filename)
+            if os.path.isfile(path):
+                return path
+    return None
+
+
+def banner_for(callback: CallbackQuery):
+    """Баннер раздела; если файла нет, берётся общий lumi_banner.png."""
+    data = callback.data or ""
+    kind, _, value = data.partition(":")
+    if kind == "server":
+        name = "servers"
+    elif kind == "menu" and value not in ("home", ""):
+        name = value
+    else:
+        name = None
+
+    if name:
+        path = find_banner(name)
+        if path:
+            return path
+        print(f"[banner] не найден баннер раздела '{name}', показываю общий", flush=True)
+    return BANNER_PATH if os.path.isfile(BANNER_PATH) else None
+
+
+async def update_menu_message(callback: CallbackQuery, text: str, markup=None):
+    """Заменяет текущий экран целиком: картинка + текст + кнопки.
+    Старые кнопки главного меню пропадают, вместо них кнопки нового экрана."""
     message = callback.message
     if message is None or not text.strip():
         return
 
-    if image_path and os.path.isfile(image_path):
-        try:
-            if message.photo:
-                await message.edit_media(
-                    media=InputMediaPhoto(
-                        media=FSInputFile(image_path),
-                        caption=text,
-                        parse_mode="HTML",
-                    ),
-                    reply_markup=markup,
-                )
-            else:
-                await message.answer_photo(
-                    photo=FSInputFile(image_path),
-                    caption=text,
-                    reply_markup=markup,
-                    parse_mode="HTML",
-                )
-                try:
-                    await message.delete()
-                except TelegramBadRequest:
-                    pass
-            return
-        except TelegramBadRequest as exc:
-            if "message is not modified" in str(exc).lower():
-                return
+    banner = banner_for(callback)
 
     try:
-        if message.photo:
+        if message.photo and banner:
+            media_src = _banner_cache.get(banner) or FSInputFile(banner)
+            result = await message.edit_media(
+                media=InputMediaPhoto(
+                    media=media_src,
+                    caption=text,
+                    parse_mode="HTML",
+                ),
+                reply_markup=markup,
+            )
+            if isinstance(result, Message) and result.photo:
+                _banner_cache[banner] = result.photo[-1].file_id
+        elif message.photo:
             await message.edit_caption(
                 caption=text,
                 reply_markup=markup,
@@ -162,8 +185,28 @@ async def update_menu_message(
                 disable_web_page_preview=True,
             )
     except TelegramBadRequest as exc:
-        if "message is not modified" not in str(exc).lower():
-            raise
+        if "message is not modified" in str(exc).lower():
+            return
+        # Резерв: удаляем старое сообщение (вместе с его кнопками)
+        # и отправляем экран заново, чтобы старое меню не оставалось в чате.
+        try:
+            await message.delete()
+        except TelegramBadRequest:
+            pass
+        if banner:
+            await message.answer_photo(
+                photo=_banner_cache.get(banner) or FSInputFile(banner),
+                caption=text,
+                reply_markup=markup,
+                parse_mode="HTML",
+            )
+        else:
+            await message.answer(
+                text,
+                reply_markup=markup,
+                parse_mode="HTML",
+                disable_web_page_preview=True,
+            )
 
 
 @dp.message(CommandStart())
@@ -218,15 +261,14 @@ async def menu_actions(callback: CallbackQuery):
     await callback.answer()
 
     if action == "home":
-        await update_menu_message(callback, welcome_caption(), main_keyboard(), BANNER_PATH)
+        await update_menu_message(callback, welcome_caption(), main_keyboard())
 
     elif action == "connect":
         await update_menu_message(
             callback,
-            "ϟ <b>Твоя подписка</b>\n\n"
+            "🔑 <b>Твоя подписка</b>\n\n"
             "Твой ключ со всеми возможностями нашего сервиса 👇",
             back_keyboard(),
-            SECTION_IMAGES["connect"],
         )
 
     elif action == "servers":
@@ -235,7 +277,6 @@ async def menu_actions(callback: CallbackQuery):
             "◉ <b>Выбор сервера</b>\n\nВыбери подходящую локацию.\n"
             "<i>Список демонстрационный: реальные VPN-конфигурации пока не подключены.</i>",
             servers_keyboard(),
-            SECTION_IMAGES["servers"],
         )
 
     elif action == "profile":
@@ -246,7 +287,6 @@ async def menu_actions(callback: CallbackQuery):
                 callback,
                 "♙ <b>Мой профиль</b>\n\nНе удалось загрузить профиль. Попробуй ещё раз.",
                 back_keyboard(),
-                SECTION_IMAGES["profile"],
             )
             return
 
@@ -254,14 +294,13 @@ async def menu_actions(callback: CallbackQuery):
         status = "Активна (демо)" if profile.get("subscription_active") else "Не активна"
         await update_menu_message(
             callback,
-            "♙ <b>Твой профиль</b>\n\n"
+            "♙ <b>Мой профиль Lumi VPN</b>\n\n"
             f"⌑ ID: <code>{profile['user_id']}</code>\n"
             f"Имя: {escape(profile.get('first_name') or '—')}\n"
             f"Username: {username}\n"
             f"◷ Дата регистрации: {escape(profile.get('registered_at') or '—')}\n"
             f"▤ Подписка: {status}",
             back_keyboard(),
-            SECTION_IMAGES["profile"],
         )
 
     elif action == "buy":
@@ -270,7 +309,6 @@ async def menu_actions(callback: CallbackQuery):
             "▤ <b>Купить подписку</b>\n\n"
             "Твои тарифы 👇",
             back_keyboard(),
-            SECTION_IMAGES["buy"],
         )
 
     elif action == "trial":
@@ -279,17 +317,15 @@ async def menu_actions(callback: CallbackQuery):
             "✧ <b>Lumi VPN — бесплатно</b>\n\n"
             "Протестируй наш сервис абсолютно бесплатно на 3 дня 👇",
             back_keyboard(),
-            SECTION_IMAGES["trial"],
         )
 
     elif action == "support":
         await update_menu_message(
             callback,
             "⌘ <b>Поддержка</b>\n\n"
-            "Поможем при проблемах и курьёзных ситуациях, пиши сюда 👇\n\n"
+            "Поможем при проблемах и курьёзных ситуациях, пиши сюда 👇\n"
             "@houmeone",
             back_keyboard(),
-            SECTION_IMAGES["support"],
         )
 
     elif action == "channel":
@@ -299,11 +335,10 @@ async def menu_actions(callback: CallbackQuery):
             "Всё о нашем сервисе, и даже больше, подписывайся, чтоб ничего не пропустить 👇\n\n"
             "https://t.me/lumivpn1",
             back_keyboard(),
-            SECTION_IMAGES["channel"],
         )
 
     else:
-        await update_menu_message(callback, welcome_caption(), main_keyboard(), BANNER_PATH)
+        await update_menu_message(callback, welcome_caption(), main_keyboard())
 
 
 @dp.callback_query(F.data.startswith("server:"))
@@ -336,7 +371,6 @@ async def server_selected(callback: CallbackQuery):
         "Статус: демонстрационный.\n"
         "Реальное подключение для этой локации пока не настроено.",
         back_keyboard(),
-        SECTION_IMAGES["servers"],
     )
 
 
@@ -347,6 +381,31 @@ async def show_id(message: Message):
             f"Твой Telegram ID: <code>{message.from_user.id}</code>",
             parse_mode="HTML",
         )
+
+
+@dp.message(Command("banners"))
+async def banners_debug(message: Message):
+    if message.from_user is None or not is_admin(message.from_user.id):
+        await message.answer("Нет доступа. Свой ID можно узнать командой /id и добавить в ADMIN_IDS.")
+        return
+
+    lines = [f"Папка бота: {BASE_DIR}", ""]
+    lines.append(f"lumi_banner.png: {'есть' if os.path.isfile(BANNER_PATH) else 'НЕТ'}")
+    for name in BANNER_FILES:
+        path = find_banner(name)
+        lines.append(f"{name}: {os.path.relpath(path, BASE_DIR) if path else 'НЕ НАЙДЕН'}")
+
+    try:
+        lines.append("")
+        lines.append("Файлы в папке бота: " + ", ".join(sorted(os.listdir(BASE_DIR))))
+        if os.path.isdir(BANNERS_DIR):
+            lines.append("Файлы в banners/: " + ", ".join(sorted(os.listdir(BANNERS_DIR))))
+        else:
+            lines.append("Папки banners/ нет")
+    except OSError as exc:
+        lines.append(f"Ошибка чтения папки: {exc}")
+
+    await message.answer(escape("\n".join(lines)), parse_mode="HTML")
 
 
 @dp.message(Command("admin"))
@@ -448,6 +507,11 @@ async def broadcast(message: Message):
 
 async def main():
     await init_db()
+    print(f"[banner] BASE_DIR = {BASE_DIR}", flush=True)
+    print(f"[banner] lumi_banner.png: {'есть' if os.path.isfile(BANNER_PATH) else 'НЕТ'}", flush=True)
+    for _name in BANNER_FILES:
+        _path = find_banner(_name)
+        print(f"[banner] {_name}: {_path or 'НЕ НАЙДЕН'}", flush=True)
     # Запускаем только polling; не запускайте второй экземпляр этого же бота.
     await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
 
