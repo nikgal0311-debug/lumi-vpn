@@ -48,12 +48,12 @@ BANNER_PATH = os.path.join(BASE_DIR, "lumi_banner.png")
 
 def main_keyboard():
     kb = InlineKeyboardBuilder()
-    kb.button(text="ϟ  Твоя подписка", callback_data="menu:connect")
-    kb.button(text="♙  Твой профиль", callback_data="menu:profile")
-    kb.button(text="▤  Купить подписку", callback_data="menu:buy")
-    kb.button(text="✧  Lumi VPN — бесплатно", callback_data="menu:trial")
-    kb.button(text="⌘  Поддержка", callback_data="menu:support")
-    kb.button(text="◈  Новостной канал", callback_data="menu:channel")
+    kb.button(text="Твоя подписка", callback_data="menu:connect")
+    kb.button(text="Твой профиль", callback_data="menu:profile")
+    kb.button(text="Купить подписку", callback_data="menu:buy")
+    kb.button(text="Lumi VPN — бесплатно", callback_data="menu:trial")
+    kb.button(text="Поддержка", callback_data="menu:support")
+    kb.button(text="Новостной канал", callback_data="menu:channel")
     kb.adjust(1, 2, 1, 2)
     return kb.as_markup()
 
