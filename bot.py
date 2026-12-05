@@ -15,6 +15,8 @@ from aiogram.types import (
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from dotenv import load_dotenv
 
+from legal_texts import get_document_chunks
+
 from db import (
     init_db,
     register_user,
@@ -48,30 +50,48 @@ BANNER_PATH = os.path.join(BASE_DIR, "lumi_banner.png")
 
 def main_keyboard():
     kb = InlineKeyboardBuilder()
-    kb.button(text="Твоя подписка", callback_data="menu:connect")
-    kb.button(text="Твой профиль", callback_data="menu:profile")
-    kb.button(text="Купить подписку", callback_data="menu:buy")
-    kb.button(text="Lumi VPN — бесплатно", callback_data="menu:trial")
-    kb.button(text="Поддержка", callback_data="menu:support")
-    kb.button(text="Новостной канал", callback_data="menu:channel")
-    kb.adjust(1, 2, 1, 2)
+    kb.button(text="🔑 Твоя подписка", callback_data="menu:connect")
+    kb.button(text="👤 Твой профиль", callback_data="menu:profile")
+    kb.button(text="💳 Купить подписку", callback_data="menu:buy")
+    kb.button(text="🎁 Lumi VPN — бесплатно", callback_data="menu:trial")
+    kb.button(text="💬 Поддержка", callback_data="menu:support")
+    kb.button(text="📢 Новостной канал", callback_data="menu:channel")
+    kb.button(text="ℹ️ О сервисе", callback_data="menu:about")
+    kb.adjust(1, 2, 1, 2, 1)
+    return kb.as_markup()
+
+
+def about_keyboard():
+    kb = InlineKeyboardBuilder()
+    kb.button(text="🔒 Политика конфиденциальности", callback_data="legal:privacy")
+    kb.button(text="📄 Пользовательское соглашение", callback_data="legal:terms")
+    kb.button(text="🏠 В главное меню", callback_data="menu:home")
+    kb.adjust(1)
+    return kb.as_markup()
+
+
+def legal_end_keyboard():
+    kb = InlineKeyboardBuilder()
+    kb.button(text="ℹ️ О сервисе", callback_data="menu:about")
+    kb.button(text="🏠 В главное меню", callback_data="menu:home")
+    kb.adjust(1)
     return kb.as_markup()
 
 
 def back_keyboard():
     """Одна кнопка возврата в главное меню для всех внутренних экранов."""
     kb = InlineKeyboardBuilder()
-    kb.button(text="‹  В главное меню", callback_data="menu:home")
+    kb.button(text="🏠 В главное меню", callback_data="menu:home")
     return kb.as_markup()
 
 
 def admin_keyboard():
     kb = InlineKeyboardBuilder()
-    kb.button(text="▦  Статистика", callback_data="adm:stats")
-    kb.button(text="♙  Пользователи", callback_data="adm:users")
-    kb.button(text="◉  Рассылка", callback_data="adm:broadcast")
-    kb.button(text="⊖  Заблокировать", callback_data="adm:block")
-    kb.button(text="⊕  Разблокировать", callback_data="adm:unblock")
+    kb.button(text="📊 Статистика", callback_data="adm:stats")
+    kb.button(text="👥 Пользователи", callback_data="adm:users")
+    kb.button(text="📣 Рассылка", callback_data="adm:broadcast")
+    kb.button(text="🚫 Заблокировать", callback_data="adm:block")
+    kb.button(text="✅ Разблокировать", callback_data="adm:unblock")
     kb.adjust(2, 1, 2)
     return kb.as_markup()
 
@@ -130,7 +150,8 @@ def banner_for(callback: CallbackQuery):
         path = find_banner(name)
         if path:
             return path
-        print(f"[banner] не найден баннер раздела '{name}', показываю общий", flush=True)
+        if name in BANNER_FILES:
+            print(f"[banner] не найден баннер раздела '{name}', показываю общий", flush=True)
     return BANNER_PATH if os.path.isfile(BANNER_PATH) else None
 
 
@@ -158,6 +179,19 @@ async def update_menu_message(callback: CallbackQuery, text: str, markup=None):
                 _banner_cache[banner] = result.photo[-1].file_id
         elif message.photo:
             await message.edit_caption(
+                caption=text,
+                reply_markup=markup,
+                parse_mode="HTML",
+            )
+        elif banner:
+            # Текущее сообщение без картинки (например, текст документа):
+            # заменяем его экраном с баннером.
+            try:
+                await message.delete()
+            except TelegramBadRequest:
+                pass
+            await message.answer_photo(
+                photo=_banner_cache.get(banner) or FSInputFile(banner),
                 caption=text,
                 reply_markup=markup,
                 parse_mode="HTML",
@@ -305,6 +339,14 @@ async def menu_actions(callback: CallbackQuery):
             back_keyboard(),
         )
 
+    elif action == "about":
+        await update_menu_message(
+            callback,
+            "<b>О сервисе</b>\n\n"
+            "Документы Lumi VPN 👇",
+            about_keyboard(),
+        )
+
     elif action == "channel":
         await update_menu_message(
             callback,
@@ -316,6 +358,29 @@ async def menu_actions(callback: CallbackQuery):
 
     else:
         await update_menu_message(callback, welcome_caption(), main_keyboard())
+
+
+@dp.callback_query(F.data.startswith("legal:"))
+async def legal_documents(callback: CallbackQuery):
+    if await user_is_blocked(callback.from_user.id):
+        await callback.answer("Доступ ограничен", show_alert=True)
+        return
+
+    kind = callback.data.split(":", 1)[1]
+    if kind not in ("privacy", "terms"):
+        await callback.answer()
+        return
+    await callback.answer()
+
+    chunks = get_document_chunks(kind)
+    for i, chunk in enumerate(chunks):
+        last = i == len(chunks) - 1
+        await callback.message.answer(
+            chunk,
+            parse_mode="HTML",
+            disable_web_page_preview=True,
+            reply_markup=legal_end_keyboard() if last else None,
+        )
 
 
 @dp.message(Command("id"))
