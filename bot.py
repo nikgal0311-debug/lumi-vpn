@@ -296,7 +296,7 @@ async def menu_actions(callback: CallbackQuery):
         if not profile:
             await update_menu_message(
                 callback,
-                "♙ <b>Твой профиль</b>\n\nНе удалось загрузить профиль. Попробуй ещё раз.",
+                "<b>Твой профиль</b>\n\nНе удалось загрузить профиль. Попробуй ещё раз.",
                 back_keyboard(),
             )
             return
@@ -305,12 +305,12 @@ async def menu_actions(callback: CallbackQuery):
         status = "Активна (демо)" if profile.get("subscription_active") else "Не активна"
         await update_menu_message(
             callback,
-            "♙ <b>Твой профиль</b>\n\n"
-            f"⌑ ID: <code>{profile['user_id']}</code>\n"
+            "<b>Твой профиль</b>\n\n"
+            f"ID: <code>{profile['user_id']}</code>\n"
             f"Имя: {escape(profile.get('first_name') or '—')}\n"
             f"Username: {username}\n"
-            f"◷ Дата регистрации: {escape(profile.get('registered_at') or '—')}\n"
-            f"▤ Подписка: {status}",
+            f"Дата регистрации: {escape(profile.get('registered_at') or '—')}\n"
+            f"Подписка: {status}",
             back_keyboard(),
         )
 
